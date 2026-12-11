@@ -2,11 +2,13 @@
 #
 # Publish a Gist GEO plugin release from the source repo's build artifact.
 #
-# Usage: ./release.sh [--dry-run] [--yes] [--notes "text"] <artifact.zip | folder>
+# Usage: ./release.sh [--dry-run] [--yes] [--notes "text"] --run <run-id>
+#        ./release.sh [--dry-run] [--yes] [--notes "text"] <artifact.zip | folder>
 #
-#   <artifact.zip>  the "gist-geo-<version>-build" artifact from the source repo's
-#                   Build Plugin workflow, or a folder holding its two zips:
-#                   gist-geo-full-<version>.zip and gist-geo.zip
+#   --run <run-id>  the source repo's Build Plugin run to release: downloads its
+#                   "gist-geo-<version>-build" artifact with gh
+#   <artifact.zip>  that artifact, already downloaded, or a folder holding its
+#                   two zips: gist-geo-full-<version>.zip and gist-geo.zip
 #   --dry-run       check everything and stop: no git, tag or GitHub step
 #   --yes           skip the prompt before the commit, push and release
 #   --notes         release notes; default: readme.txt's changelog entry
@@ -27,25 +29,29 @@
 set -euo pipefail
 
 PLUGIN=gist-geo
+SOURCE_REPO=prorata-growth/gist-geo-wordpress
+BUILD_WORKFLOW="Build Plugin"
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
 PROD_DIR="$REPO_ROOT/production"
 DEPS_DIR="$PROD_DIR/with-dependencies"
 
 die()  { printf 'Error: %s\n' "$*" >&2; exit 1; }
 info() { printf '==> %s\n' "$*"; }
-usage() { sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 DRY_RUN=0
 ASSUME_YES=0
 NOTES=""
 NOTES_SET=0
 INPUT=""
+RUN_ID=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     -y|--yes)  ASSUME_YES=1 ;;
     --notes)   [ $# -ge 2 ] || die "--notes needs a value"; NOTES="$2"; NOTES_SET=1; shift ;;
+    --run)     [ $# -ge 2 ] || die "--run needs a run id"; RUN_ID="$2"; shift ;;
     -h|--help) usage 0 ;;
     -*)        die "unknown option: $1" ;;
     *)         [ -z "$INPUT" ] || die "give one artifact zip or folder"; INPUT="$1" ;;
@@ -53,8 +59,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-[ -n "$INPUT" ] || usage 1
-[ -e "$INPUT" ] || die "no such file or folder: $INPUT"
+if [ -n "$RUN_ID" ]; then
+  [ -z "$INPUT" ] || die "give --run or an artifact zip or folder, not both"
+  [[ "$RUN_ID" =~ ^[0-9]+$ ]] || die "--run needs a numeric run id, not: $RUN_ID"
+else
+  [ -n "$INPUT" ] || usage 1
+  [ -e "$INPUT" ] || die "no such file or folder: $INPUT"
+fi
 for cmd in git gh zip unzip npx shasum; do
   command -v "$cmd" >/dev/null 2>&1 || die "$cmd is not installed"
 done
@@ -68,7 +79,22 @@ fi
 
 # --- Find the two zips ---------------------------------------------------------
 
-if [ -d "$INPUT" ]; then
+if [ -n "$RUN_ID" ]; then
+  RUN_INFO="$(gh run view "$RUN_ID" -R "$SOURCE_REPO" --json workflowName,status,conclusion,headBranch,headSha \
+    -q '[.workflowName, .status, .conclusion, .headBranch, .headSha] | join("|")')" \
+    || die "can't read run $RUN_ID in $SOURCE_REPO"
+  IFS='|' read -r RUN_WF RUN_STATUS RUN_CONCLUSION RUN_BRANCH RUN_SHA <<<"$RUN_INFO"
+  [ "$RUN_WF" = "$BUILD_WORKFLOW" ] || die "run $RUN_ID is \"$RUN_WF\", not the $BUILD_WORKFLOW workflow"
+  [ "$RUN_STATUS" = "completed" ] && [ "$RUN_CONCLUSION" = "success" ] \
+    || die "run $RUN_ID did not succeed ($RUN_STATUS/$RUN_CONCLUSION)"
+  [ "$RUN_BRANCH" = "main" ] || die "run $RUN_ID built $RUN_BRANCH, not main"
+  info "Downloading the build from $SOURCE_REPO run $RUN_ID (main @ ${RUN_SHA:0:10})"
+  gh run download "$RUN_ID" -R "$SOURCE_REPO" --pattern "$PLUGIN-*-build" -D "$WORK/download" >/dev/null \
+    || die "can't download the build artifact of run $RUN_ID (artifacts expire after 90 days)"
+  SRC="$(find "$WORK/download" -mindepth 1 -maxdepth 1 -type d)"
+  [ "$(printf '%s\n' "$SRC" | grep -c .)" = "1" ] || die "run $RUN_ID has no single $PLUGIN-<version>-build artifact"
+  INPUT="run $RUN_ID"
+elif [ -d "$INPUT" ]; then
   SRC="$(cd "$INPUT" && pwd)"
 else
   SRC="$WORK/artifact"
@@ -164,6 +190,8 @@ echo "    Built from $BUILD_REF @ ${BUILD_COMMIT:0:10} (uncommitted changes: $BU
 REFUSALS=""
 [ "$BUILD_REF" = "main" ] || REFUSALS="${REFUSALS}  this build is from '$BUILD_REF'; release only builds of main"$'\n'
 [ "$BUILD_DIRTY" = "no" ] || REFUSALS="${REFUSALS}  this build had uncommitted changes; build from a clean checkout"$'\n'
+[ -z "$RUN_ID" ] || [ "$BUILD_COMMIT" = "$RUN_SHA" ] \
+  || REFUSALS="${REFUSALS}  BUILD-INFO.txt names commit ${BUILD_COMMIT:0:10}, but run $RUN_ID built ${RUN_SHA:0:10}"$'\n'
 
 # --- Release notes ---------------------------------------------------------------
 
