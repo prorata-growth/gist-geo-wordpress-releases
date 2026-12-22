@@ -23,7 +23,7 @@ These follow WordPress VIP's rules for integration releases.
 ## How to cut a release
 
 1. In the private source repository, set the version in the four places above and merge it to `main`.
-2. Run the source repository's **Build Plugin** workflow on `main`. Note its run ID, the number at the end of the run's URL. Send VIP the `gist-geo-full-<version>.zip` from that run's `gist-geo-<version>-build` artifact for review.
+2. The merge starts the source repository's **Build Plugin** workflow, which builds the package once `main`'s required checks have passed. Open the latest successful run on `main` and note its run ID, the number at the end of the run's URL. Send VIP the `gist-geo-full-<version>.zip` from that run's `gist-geo-<version>-<commit>-build` artifact for review. Don't use a `gist-geo-pr-<number>` artifact: it is only for trying out a pull request, and `release.sh` refuses it.
 3. When VIP accepts the version, release that same run. Here, on `main` with a clean working tree:
 
    ```sh
@@ -31,7 +31,7 @@ These follow WordPress VIP's rules for integration releases.
    ./release.sh --run <run-id>
    ```
 
-`release.sh --run` downloads the run's artifact with `gh`, so you need read access to the source repository. GitHub keeps the artifact for 90 days; after that, run Build Plugin again on the same commit. You can also pass an artifact you downloaded yourself, or a folder holding its two zips, instead of `--run`.
+`release.sh --run` downloads the run's artifact with `gh`, so you need read access to the source repository. GitHub keeps the artifact for 90 days. After that, start Build Plugin by hand on `main`. It builds `main` as it is then, so first check that the plugin hasn't changed since VIP reviewed it. You can also pass an artifact you downloaded yourself, or a folder holding its two zips, instead of `--run`.
 
 `release.sh` checks the zips and runs `validate` on the full build. It creates the release as a draft, downloads its asset back to compare checksums, commits both zips to `production/`, and only then publishes the release, which creates the tag. If a step fails before publishing, it deletes the draft, so no tag exists.
 
