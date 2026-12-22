@@ -6,6 +6,16 @@ Gist GEO checks how visible a WordPress site is to AI search, on one wp-admin pa
 
 Support: support@gist.ai
 
+## Get the plugin
+
+1. Open the [Releases page](https://github.com/prorata-growth/gist-geo-wordpress-releases/releases) and choose the latest version.
+2. Under **Assets**, download `gist-geo.zip`. Ignore the two "Source code" files. GitHub adds them to every release automatically, and they won't install as a plugin.
+3. In wp-admin, go to **Plugins → Add New → Upload Plugin**, choose the zip, and activate it.
+
+It needs WordPress 6.9 or later and PHP 8.2 or later.
+
+On WordPress VIP, use the Integrations Center once Gist GEO is listed there.
+
 ## Release rules
 
 These follow WordPress VIP's rules for integration releases.
@@ -31,8 +41,8 @@ These follow WordPress VIP's rules for integration releases.
    ./release.sh --run <run-id>
    ```
 
+4. Email WordPress VIP that the release is ready, with its changelog. VIP reviews it and chooses when it ships.
+
 `release.sh --run` downloads the run's artifact with `gh`, so you need read access to the source repository. GitHub keeps the artifact for 90 days. After that, start Build Plugin by hand on `main`. It builds `main` as it is then, so first check that the plugin hasn't changed since VIP reviewed it. You can also pass an artifact you downloaded yourself, or a folder holding its two zips, instead of `--run`.
 
 `release.sh` checks the zips and runs `validate` on the full build. It creates the release as a draft, downloads its asset back to compare checksums, commits both zips to `production/`, and only then publishes the release, which creates the tag. If a step fails before publishing, it deletes the draft, so no tag exists.
-
-4. Email WordPress VIP that the release is ready, with its changelog. VIP reviews it and chooses when it ships.
