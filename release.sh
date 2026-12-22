@@ -6,7 +6,7 @@
 #        ./release.sh [--dry-run] [--yes] [--notes "text"] <artifact.zip | folder>
 #
 #   --run <run-id>  the source repo's Build Plugin run to release: downloads its
-#                   "gist-geo-<version>-build" artifact with gh
+#                   "gist-geo-<version>-<commit>-build" artifact with gh
 #   <artifact.zip>  that artifact, already downloaded, or a folder holding its
 #                   two zips: gist-geo-full-<version>.zip and gist-geo.zip
 #   --dry-run       check everything and stop: no git, tag or GitHub step
@@ -92,7 +92,7 @@ if [ -n "$RUN_ID" ]; then
   gh run download "$RUN_ID" -R "$SOURCE_REPO" --pattern "$PLUGIN-*-build" -D "$WORK/download" >/dev/null \
     || die "can't download the build artifact of run $RUN_ID (artifacts expire after 90 days)"
   SRC="$(find "$WORK/download" -mindepth 1 -maxdepth 1 -type d)"
-  [ "$(printf '%s\n' "$SRC" | grep -c .)" = "1" ] || die "run $RUN_ID has no single $PLUGIN-<version>-build artifact"
+  [ "$(printf '%s\n' "$SRC" | grep -c .)" = "1" ] || die "run $RUN_ID has no single $PLUGIN-<version>-<commit>-build artifact"
   INPUT="run $RUN_ID"
 elif [ -d "$INPUT" ]; then
   SRC="$(cd "$INPUT" && pwd)"
